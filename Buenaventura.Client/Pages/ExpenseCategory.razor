@@ -3,6 +3,8 @@
 @using ApexCharts
 @inject IExpensesApi ExpensesApi
 @inject ITransactionsApi TransactionsApi
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
 
 <MudBreadcrumbs Items="_breadcrumbs" Class="mb-4"></MudBreadcrumbs>
 
@@ -80,6 +82,12 @@
     <MudItem xs="12">
         <MudPaper Elevation="1" Class="pa-4">
             <MudText Typo="Typo.h6" GutterBottom="true">Transactions</MudText>
+            <MudButton Variant="Variant.Outlined" Color="MudBlazor.Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTransactions"
+                       Disabled="@(isLoading || isDownloading)" Class="mb-2">
+                @(isDownloading ? "Downloading…" : "Download last 6 months (.xlsx)")
+            </MudButton>
+            <MudText Typo="Typo.caption" Class="mb-4">Current month and previous five months, one sheet per month.</MudText>
             <MudTable ServerData="LoadTransactions" Dense="true" Hover="true" Bordered="true" Striped="true" RowsPerPage="10">
                 <HeaderContent>
                     <MudTh>Date</MudTh>
@@ -116,6 +124,7 @@
     [Parameter] public Guid CategoryId { get; set; }
     private CategoryModel category = new();
     private bool isLoading = true;
+    private bool isDownloading;
     private decimal thisMonthSpending;
     private decimal lastMonthSpending;
     private List<ReportDataPoint> lastTwelveMonthsData = [];
@@ -153,6 +162,32 @@
         vendorData = data.VendorData;
 
         isLoading = false;
+    }
+
+    private async Task DownloadTransactions()
+    {
+        isDownloading = true;
+        try
+        {
+            using var response = await ExpensesApi.DownloadCategoryTransactions(CategoryId);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var streamReference = new DotNetStreamReference(stream);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/downloadFile.js");
+            var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+                ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                ?? "category-transactions.xlsx";
+            await module.InvokeVoidAsync("download", fileName,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", streamReference);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Unable to download transactions. Please try again.", Severity.Error);
+        }
+        finally
+        {
+            isDownloading = false;
+        }
     }
 
     private async Task<TableData<TransactionForDisplay>> LoadTransactions(TableState state, CancellationToken token)

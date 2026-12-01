@@ -5,6 +5,9 @@ namespace Buenaventura.Client.Services;
 
 public interface IExpensesApi
 {
+    [Get("/api/expenses/category/{categoryId}/transactions/xlsx")]
+    Task<HttpResponseMessage> DownloadCategoryTransactions(Guid categoryId);
+
     /// <summary>
     /// Gets a list of expense data points for the last 12 months
     ///
