@@ -10,6 +10,11 @@
 @attribute [Authorize]
 
 <MudText Typo="Typo.h4" GutterBottom="true">Expense Analysis</MudText>
+<MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download"
+           OnClick="DownloadExpenses" Disabled="@isDownloadingExpenses" Class="mb-2">
+    @(isDownloadingExpenses ? "Downloading…" : "Download all expenses — last 6 months (.xlsx)")
+</MudButton>
+<MudText Typo="Typo.caption" Class="mb-4">All categories except those excluded from transaction reports, regardless of tag filters. Current month and previous five months; amounts in base currency.</MudText>
 
 <MudGrid>
     <MudItem xs="12">
@@ -242,6 +247,7 @@
 @code {
     private bool isLoading = true;
     private bool isDownloadingPdf;
+    private bool isDownloadingExpenses;
     private string loadedReportFilters = "";
     private decimal expensesThisMonth;
     private decimal averageMonthlyExpenses;
@@ -333,6 +339,32 @@
         }.Where(value => value != null));
         chartRenderVersion++;
         isLoading = false;
+    }
+
+    private async Task DownloadExpenses()
+    {
+        isDownloadingExpenses = true;
+        try
+        {
+            using var response = await expensesApi.DownloadExpenseTransactions();
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync();
+            using var streamReference = new DotNetStreamReference(stream);
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/downloadFile.js");
+            var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+                ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                ?? "expenses.xlsx";
+            await module.InvokeVoidAsync("download", fileName,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", streamReference);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Unable to download expenses. Please try again.", Severity.Error);
+        }
+        finally
+        {
+            isDownloadingExpenses = false;
+        }
     }
 
     private async Task DownloadCategoriesPdf()

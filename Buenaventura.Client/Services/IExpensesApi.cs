@@ -5,6 +5,9 @@ namespace Buenaventura.Client.Services;
 
 public interface IExpensesApi
 {
+    [Get("/api/expenses/transactions/xlsx")]
+    Task<HttpResponseMessage> DownloadExpenseTransactions();
+
     [Get("/api/expenses/category/{categoryId}/transactions/xlsx")]
     Task<HttpResponseMessage> DownloadCategoryTransactions(Guid categoryId);
 
