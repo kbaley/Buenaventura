@@ -115,4 +115,58 @@ public class DashboardServiceTests : IClassFixture<TestDbContextFixture>
 
         result.Should().Be(20m);
     }
+
+    [Theory]
+    [InlineData(-9920.30)]
+    [InlineData(9920.30)]
+    public async Task GetIncomeExpenseData_ExcludesInvestmentGainsAndLossesButKeepsOtherIncome(decimal marketMovement)
+    {
+        await using var context = TestDbContextFactory.CreateInMemoryDbContext();
+        var service = new DashboardService(context, Mock.Of<IReportRepository>());
+        var month = ReportPeriod.GetLast12MonthsFromLastMonth().End.AddMonths(-1);
+        var account = TestDataFactory.AccountFaker.Generate();
+        var consulting = new Category { Name = "Kyle Income", Type = "Income" };
+        var gainLoss = new Category { Name = "Gain/loss on investments", Type = "Income" };
+        var entries = new[]
+        {
+            (Category: gainLoss, Amount: marketMovement),
+            (Category: new Category { Name = "Liza Income", Type = "Income" }, Amount: 4000m),
+            (Category: new Category { Name = "Investment Income", Type = "Income" }, Amount: 647.26m),
+            (Category: new Category { Name = "Interest", Type = "Income" }, Amount: 0.58m),
+            (Category: new Category { Name = "Groceries", Type = "Expense" }, Amount: -200m)
+        };
+        foreach (var entry in entries)
+        {
+            context.Transactions.Add(new Transaction
+            {
+                Account = account,
+                Category = entry.Category,
+                Amount = entry.Amount,
+                AmountInBaseCurrency = entry.Amount,
+                TransactionDate = month.AddDays(10)
+            });
+        }
+        context.Invoices.Add(new Invoice
+        {
+            InvoiceNumber = "November consulting",
+            Date = month.AddDays(15),
+            Customer = TestDataFactory.CustomerFaker.Generate(),
+            LineItems =
+            [
+                new InvoiceLineItem { Category = consulting, Quantity = 1, UnitAmount = 21000m },
+                new InvoiceLineItem { Category = consulting, Quantity = 2, UnitAmount = 2277m },
+                new InvoiceLineItem { Category = gainLoss, Quantity = 1, UnitAmount = marketMovement }
+            ]
+        });
+        await context.SaveChangesAsync();
+
+        var result = (await service.GetIncomeExpenseData()).ToList();
+
+        result.Should().HaveCount(12);
+        var lastMonth = result.Single(point => point.Date == DateOnly.FromDateTime(month));
+        lastMonth.Income.Should().Be(30201.84m);
+        lastMonth.Expenses.Should().Be(200m);
+        result.Where(point => point.Date != lastMonth.Date)
+            .Should().OnlyContain(point => point.Income == 0m && point.Expenses == 0m);
+    }
 }

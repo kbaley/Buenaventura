@@ -118,6 +118,7 @@ public class DashboardService(
 
     public async Task<IEnumerable<IncomeExpenseDataPoint>> GetIncomeExpenseData()
     {
+        const string investmentGainLossCategory = "Gain/loss on investments";
         // Skip the current month; it'll throw the numbers out of whack because the income is usually at the end
         var period = ReportPeriod.GetLast12MonthsFromLastMonth();
 
@@ -129,12 +130,13 @@ public class DashboardService(
             // Technically first day of the next month but we want to include the last day of the current month
             var monthEnd = currentDate.AddMonths(1);
 
-            // Get income from transactions
+            // Exclude market gains/losses from income, but retain dividends and interest.
             var date = currentDate;
             var income = await context.Transactions
                 .Include(t => t.Category)
                 .Where(t => t.TransactionDate >= date && t.TransactionDate < monthEnd &&
-                            t.Category != null && t.Category.Type == "Income")
+                            t.Category != null && t.Category.Type == "Income" &&
+                            t.Category.Name != investmentGainLossCategory)
                 .SumAsync(t => t.AmountInBaseCurrency);
 
             // Get income from invoice line items
@@ -142,7 +144,8 @@ public class DashboardService(
                 .Include(ili => ili.Invoice)
                 .Include(ili => ili.Category)
                 .Where(ili => ili.Invoice.Date >= date && ili.Invoice.Date < monthEnd &&
-                              ili.Category != null && ili.Category.Type == "Income")
+                              ili.Category != null && ili.Category.Type == "Income" &&
+                              ili.Category.Name != investmentGainLossCategory)
                 .SumAsync(ili => ili.Quantity * ili.UnitAmount);
 
             // Get expenses from transactions
