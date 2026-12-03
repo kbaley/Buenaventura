@@ -148,11 +148,12 @@ public class DashboardService(
                               ili.Category.Name != investmentGainLossCategory)
                 .SumAsync(ili => ili.Quantity * ili.UnitAmount);
 
-            // Get expenses from transactions
+            // Exclude depreciation from spending totals.
             var expenses = await context.Transactions
                 .Include(t => t.Category)
                 .Where(t => t.TransactionDate >= date && t.TransactionDate < monthEnd &&
-                            t.Category != null && t.Category.Type == "Expense")
+                            t.Category != null && t.Category.Type == "Expense" &&
+                            t.Category.Name != "Depreciation")
                 .SumAsync(t => t.AmountInBaseCurrency);
 
             incomeExpenseData.Add(new IncomeExpenseDataPoint

@@ -119,7 +119,7 @@ public class DashboardServiceTests : IClassFixture<TestDbContextFixture>
     [Theory]
     [InlineData(-9920.30)]
     [InlineData(9920.30)]
-    public async Task GetIncomeExpenseData_ExcludesInvestmentGainsAndLossesButKeepsOtherIncome(decimal marketMovement)
+    public async Task GetIncomeExpenseData_ExcludesInvestmentGainsLossesAndDepreciationButKeepsIncomeAndSpending(decimal marketMovement)
     {
         await using var context = TestDbContextFactory.CreateInMemoryDbContext();
         var service = new DashboardService(context, Mock.Of<IReportRepository>());
@@ -133,7 +133,8 @@ public class DashboardServiceTests : IClassFixture<TestDbContextFixture>
             (Category: new Category { Name = "Liza Income", Type = "Income" }, Amount: 4000m),
             (Category: new Category { Name = "Investment Income", Type = "Income" }, Amount: 647.26m),
             (Category: new Category { Name = "Interest", Type = "Income" }, Amount: 0.58m),
-            (Category: new Category { Name = "Groceries", Type = "Expense" }, Amount: -200m)
+            (Category: new Category { Name = "Groceries", Type = "Expense" }, Amount: -200m),
+            (Category: new Category { Name = "Depreciation", Type = "Expense" }, Amount: -500m)
         };
         foreach (var entry in entries)
         {
