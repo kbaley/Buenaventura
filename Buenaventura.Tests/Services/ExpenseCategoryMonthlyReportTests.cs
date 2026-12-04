@@ -8,6 +8,33 @@ namespace Buenaventura.Tests.Services;
 public class ExpenseCategoryMonthlyReportTests
 {
     [Fact]
+    public void GetSpendingTotals_ExcludesDepreciationWithoutChangingTableAndPdfData()
+    {
+        var report = new CategoryTotals
+        {
+            Expenses =
+            [
+                Category("Groceries", new MonthlyAmount(2026, 1, 100), new MonthlyAmount(2026, 2, -20)),
+                Category("Depreciation", new MonthlyAmount(2026, 1, 500), new MonthlyAmount(2026, 3, 500))
+            ],
+            MonthTotals = [new MonthlyAmount(2026, 1, 600), new MonthlyAmount(2026, 2, -20), new MonthlyAmount(2026, 3, 500)],
+            Total = 1080m
+        };
+
+        var spending = ExpenseCategoryMonthlyReport.GetSpendingTotals(report);
+
+        spending.MonthTotals!.Select(month => month.Amount).Should().Equal(100m, -20m, 0m);
+        spending.Total.Should().Be(80m);
+        spending.Expenses.Should().ContainSingle().Which.CategoryName.Should().Be("Groceries");
+        report.MonthTotals!.Select(month => month.Amount).Should().Equal(600m, -20m, 500m);
+        report.Total.Should().Be(1080m);
+        var visible = ExpenseCategoryMonthlyReport.GetVisibleCategories(report.Expenses,
+            [new DateTime(2026, 1, 1), new DateTime(2026, 2, 1), new DateTime(2026, 3, 1)]);
+        visible.Single(category => category.CategoryName == "Depreciation").Total.Should().Be(1000m);
+        visible.Sum(category => category.Total).Should().Be(1080m);
+    }
+
+    [Fact]
     public void GetVisibleCategories_UsesOnlyShownMonthsAndOmitsNetZeroCategories()
     {
         var categories = new[]

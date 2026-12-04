@@ -10,6 +10,28 @@ namespace Buenaventura.Tests.Services;
 public class ExpenseTransactionExportServiceTests
 {
     [Fact]
+    public async Task Export_RetainsDepreciationInTransactionsAndSummary()
+    {
+        await using var context = TestDbContextFactory.CreateInMemoryDbContext();
+        context.Transactions.Add(new Transaction
+        {
+            Category = new Category { Name = "Depreciation", Type = "Expense" },
+            Account = TestDataFactory.AccountFaker.Generate(),
+            TransactionDate = new DateTime(2026, 11, 15),
+            Amount = -500m,
+            AmountInBaseCurrency = -500m
+        });
+        await context.SaveChangesAsync();
+
+        var bytes = await new ExpenseTransactionExportService(context).Export(new DateTime(2026, 12, 1));
+        using var workbook = new XLWorkbook(new MemoryStream(bytes));
+
+        workbook.Worksheet("Nov 2026").Cell(2, 4).GetString().Should().Be("Depreciation");
+        workbook.Worksheet("Nov 2026").Cell(2, 6).GetValue<decimal>().Should().Be(500m);
+        workbook.Worksheet("Summary").Cell(9, 2).GetValue<decimal>().Should().Be(500m);
+    }
+
+    [Fact]
     public async Task Export_FiltersExpenses_AndRecalculatesMonthlyAndCategorySummaries()
     {
         await using var context = TestDbContextFactory.CreateInMemoryDbContext();

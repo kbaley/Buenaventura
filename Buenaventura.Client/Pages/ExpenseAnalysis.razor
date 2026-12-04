@@ -321,9 +321,10 @@
         projectTotal = expenseBreakdown.Total;
         projectDateRange = GetProjectDateRange(expenseBreakdown);
 
-        GenerateData(expenseBreakdown, allTime);
-        monthlyExpenseTrendLine = CalculateTrendLine(expenseBreakdown.MonthTotals?.ToList());
-        averageMonthlyExpenses = CalculateAverageMonthlyExpenses(expenseBreakdown);
+        var spendingTotals = ExpenseCategoryMonthlyReport.GetSpendingTotals(expenseBreakdown);
+        GenerateData(spendingTotals, allTime);
+        monthlyExpenseTrendLine = CalculateTrendLine(spendingTotals.MonthTotals?.ToList());
+        averageMonthlyExpenses = CalculateAverageMonthlyExpenses(spendingTotals);
         categoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths);
         pdfCategoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths.TakeLast(6));
         monthlyTotals = lastTwelveMonths.Select(month => categoryMonthlyData

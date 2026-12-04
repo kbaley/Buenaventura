@@ -11,6 +11,33 @@ namespace Buenaventura.Tests.Services;
 public class ExpenseServiceTests
 {
     [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, 1000)]
+    [InlineData(true, 1)]
+    [InlineData(true, 1000)]
+    public async Task ExpenseBreakdown_ExcludesDepreciationWhileMonthlyDetailsRetainIt(bool allTime, decimal depreciationAmount)
+    {
+        await using var context = TestDbContextFactory.CreateInMemoryDbContext();
+        var groceries = CreateCategory("Groceries");
+        var depreciation = CreateCategory("Depreciation");
+        context.Categories.AddRange(groceries, depreciation);
+        var month = DateTime.Today.FirstDayOfMonth().AddMonths(-1);
+        AddExpense(context, groceries, month.AddDays(2), -100m);
+        AddExpense(context, depreciation, month.AddDays(2), -depreciationAmount);
+        await context.SaveChangesAsync();
+        var service = new ExpenseService(context, Mock.Of<IReportRepository>());
+
+        var breakdown = (await service.GetExpenseCategoryBreakdown(allTime: allTime)).ToList();
+        var details = await service.GetExpenseTotalsByMonth(allTime: allTime);
+
+        breakdown.Should().NotContain(point => point.Label == "Depreciation");
+        breakdown.Sum(point => point.Value).Should().Be(100m);
+        breakdown.Single(point => point.Label == "Groceries").Value.Should().Be(100m);
+        details.Expenses.Single(category => category.CategoryName == "Depreciation").Total.Should().Be(depreciationAmount);
+        details.MonthTotals!.Single(total => total.Date == month).Amount.Should().Be(100m + depreciationAmount);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
     [InlineData(false, false)]

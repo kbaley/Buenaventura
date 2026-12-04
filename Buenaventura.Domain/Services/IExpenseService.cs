@@ -110,6 +110,7 @@ public class ExpenseService(
         var period = ReportPeriod.GetLast12Months();
         var expenseData = await GetEntriesByCategoryType("Expense", period.Start, period.End, includeTags, excludeTags, allTime);
         var report = expenseData.Expenses
+            .Where(category => category.CategoryName != "Depreciation")
             .Select(category => new ReportDataPoint
             {
                 Id = category.CategoryId,
