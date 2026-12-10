@@ -1,10 +1,12 @@
 @page "/expense-analysis/{categoryId:guid}"
+@using System.Globalization
 @using Buenaventura.Client.Components.DashboardCharts
 @using ApexCharts
 @inject IExpensesApi ExpensesApi
 @inject ITransactionsApi TransactionsApi
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 <MudBreadcrumbs Items="_breadcrumbs" Class="mb-4"></MudBreadcrumbs>
 
@@ -81,14 +83,34 @@
     <!-- Transaction List -->
     <MudItem xs="12">
         <MudPaper Elevation="1" Class="pa-4">
-            <MudText Typo="Typo.h6" GutterBottom="true">Transactions</MudText>
+            <MudText Typo="Typo.h6" GutterBottom="true">
+                @(selectedMonth is { } month ? $"{month:MMMM yyyy} transactions" : "Transactions")
+            </MudText>
+            @{
+                var navigationMonth = selectedMonth ?? DateTime.Today;
+                var canGoPrevious = navigationMonth > DateTime.MinValue;
+                var canGoNext = navigationMonth.Year < 9999 || navigationMonth.Month < 12;
+            }
+            <MudStack Row="true" Wrap="Wrap.Wrap" Class="mb-2">
+                <MudButton Href="@(canGoPrevious ? GetMonthLink(navigationMonth.AddMonths(-1)) : null)"
+                           Disabled="@(!canGoPrevious)">Previous month</MudButton>
+                <MudButton Href="@(canGoNext ? GetMonthLink(navigationMonth.AddMonths(1)) : null)"
+                           Disabled="@(!canGoNext)">Next month</MudButton>
+                <MudButton Href="@(selectedMonth.HasValue ? GetMonthLink(null) : null)"
+                           Disabled="@(!selectedMonth.HasValue)">All transactions</MudButton>
+            </MudStack>
             <MudButton Variant="Variant.Outlined" Color="MudBlazor.Color.Primary"
                        StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadTransactions"
                        Disabled="@(isLoading || isDownloading)" Class="mb-2">
                 @(isDownloading ? "Downloading…" : "Download last 6 months (.xlsx)")
             </MudButton>
             <MudText Typo="Typo.caption" Class="mb-4">Current month and previous five months, one sheet per month.</MudText>
-            <MudTable ServerData="LoadTransactions" Dense="true" Hover="true" Bordered="true" Striped="true" RowsPerPage="10">
+            @if (selectedMonth.HasValue && subtotalFilters == TransactionFilters && spendingTotal is { } total)
+            {
+                <MudText Class="mb-2">Monthly subtotal @total.ToString("C2") in base currency</MudText>
+            }
+            <MudTable @key="TransactionFilters" ServerData="LoadTransactions"
+                      Dense="true" Hover="true" Bordered="true" Striped="true" @bind-RowsPerPage="rowsPerPage">
                 <HeaderContent>
                     <MudTh>Date</MudTh>
                     <MudTh>Vendor</MudTh>
@@ -110,8 +132,11 @@
                             @context.AccountName
                         }
                     </MudTd>
-                    <MudTd DataLabel="Amount" Style="text-align:right">@context.Amount.ToString("C2")</MudTd>
+                    <MudTd DataLabel="Amount" Style="text-align:right">@((selectedMonth.HasValue ? -context.AmountInBaseCurrency : context.Amount).ToString("C2"))</MudTd>
                 </RowTemplate>
+                <NoRecordsContent>
+                    <MudText>No transactions found.</MudText>
+                </NoRecordsContent>
                 <PagerContent>
                     <MudTablePager />
                 </PagerContent>
@@ -122,7 +147,16 @@
 
 @code {
     [Parameter] public Guid CategoryId { get; set; }
-    private CategoryModel category = new();
+    [SupplyParameterFromQuery] public string? Month { get; set; }
+    [SupplyParameterFromQuery] public string? IncludeTags { get; set; }
+    [SupplyParameterFromQuery] public string? ExcludeTags { get; set; }
+    private DateTime? selectedMonth;
+    private decimal? spendingTotal;
+    private int rowsPerPage = 10;
+    private (Guid CategoryId, DateTime? Month, string? IncludeTags, string? ExcludeTags) TransactionFilters =>
+        (CategoryId, selectedMonth, IncludeTags, ExcludeTags);
+    private (Guid CategoryId, DateTime? Month, string? IncludeTags, string? ExcludeTags)? subtotalFilters;
+    private (Guid CategoryId, string? IncludeTags, string? ExcludeTags)? loadedCategory;
     private bool isLoading = true;
     private bool isDownloading;
     private decimal thisMonthSpending;
@@ -141,19 +175,31 @@
     private readonly ApexChartOptions<ReportDataPoint> comparisonChartOptions = Services.ChartOptions.GetDefaultOptions<ReportDataPoint>();
     private readonly ApexChartOptions<ReportDataPoint> vendorChartOptions = Services.ChartOptions.GetDefaultOptions<ReportDataPoint>();
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        await LoadData();
+        selectedMonth = DateTime.TryParseExact(Month, "yyyy-MM", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var month) ? month : null;
+
+        var categoryFilters = (CategoryId, IncludeTags, ExcludeTags);
+        if (loadedCategory != categoryFilters)
+            await LoadData(categoryFilters);
     }
 
-    private async Task LoadData()
+    private string GetMonthLink(DateTime? month) => Navigation.GetUriWithQueryParameter(
+        "month", month?.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+
+    private async Task LoadData((Guid CategoryId, string? IncludeTags, string? ExcludeTags) filters)
     {
         isLoading = true;
-        
-        var data = await ExpensesApi.GetExpenseCategoryPageData(CategoryId);
-        
-        category = data.Category;
-        _breadcrumbs.Add(new BreadcrumbItem(category.Name, href: null, disabled: true));
+
+        var data = await ExpensesApi.GetExpenseCategoryPageData(filters.CategoryId,
+            filters.IncludeTags ?? "", filters.ExcludeTags ?? "");
+        if (filters != (CategoryId, IncludeTags, ExcludeTags))
+            return;
+
+        if (_breadcrumbs.Count == 3)
+            _breadcrumbs.RemoveAt(2);
+        _breadcrumbs.Add(new BreadcrumbItem(data.Category.Name, href: null, disabled: true));
         thisMonthSpending = data.ThisMonthSpending;
         lastMonthSpending = data.LastMonthSpending;
         lastTwelveMonthsData = data.LastTwelveMonthsData;
@@ -161,6 +207,7 @@
         comparisonData = data.ComparisonData;
         vendorData = data.VendorData;
 
+        loadedCategory = filters;
         isLoading = false;
     }
 
@@ -192,7 +239,15 @@
 
     private async Task<TableData<TransactionForDisplay>> LoadTransactions(TableState state, CancellationToken token)
     {
-        var result = await TransactionsApi.GetTransactionsByCategory(CategoryId, state.Page, state.PageSize);
+        var filters = TransactionFilters;
+        var result = await TransactionsApi.GetTransactionsByCategory(CategoryId, state.Page, state.PageSize,
+            selectedMonth, IncludeTags, ExcludeTags, token);
+        if (!token.IsCancellationRequested && filters == TransactionFilters)
+        {
+            spendingTotal = result.SpendingTotal;
+            subtotalFilters = filters;
+            await InvokeAsync(StateHasChanged);
+        }
         return new TableData<TransactionForDisplay>
         {
             TotalItems = result.TotalCount,

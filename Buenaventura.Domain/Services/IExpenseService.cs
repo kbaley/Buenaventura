@@ -219,7 +219,7 @@ public class ExpenseService(
             .ToListAsync();
         var transactions = await context.Transactions
             .Include(t => t.Category)
-            .Where(t => (allTime || (t.TransactionDate > start && t.TransactionDate <= end))
+            .Where(t => (allTime || (t.TransactionDate >= start && t.TransactionDate < end))
                         && t.Category != null
                         && t.Category.Type == categoryType
                         && (!isRestricted || !t.Category.ExcludeFromTransactionReport))

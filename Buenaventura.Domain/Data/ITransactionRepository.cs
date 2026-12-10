@@ -13,7 +13,8 @@ namespace Buenaventura.Data
         Task Delete(Guid transactionId);
         Task<TransactionForDisplay> Get(Guid transactionId);
         Task<TransactionListModel> GetInDateRange(Guid accountId, DateTime start, DateTime end);
-        Task<TransactionListModel> GetByCategory(Guid categoryId, int page, int pageSize);
+        Task<TransactionListModel> GetByCategory(Guid categoryId, int page, int pageSize, DateTime? month = null,
+            string? includeTags = null, string? excludeTags = null, bool isRestricted = false);
         Task<TransactionListModel> GetByTags(IEnumerable<string> includeTags, IEnumerable<string> excludeTags, int page, int pageSize);
         Task<List<string>> GetAvailableTags();
     }

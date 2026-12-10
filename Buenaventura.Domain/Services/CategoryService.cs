@@ -10,7 +10,8 @@ public interface ICategoryService : IAppService
     Task DeleteCategory(Guid id);
     Task UpdateCategory(CategoryModel categoryModel);
     Task<CategoryModel> GetCategory(Guid id);
-    Task<TransactionListModel> GetTransactions(Guid categoryId, int page, int pageSize);
+    Task<TransactionListModel> GetTransactions(Guid categoryId, int page, int pageSize, DateTime? month = null,
+        string? includeTags = null, string? excludeTags = null, bool isRestricted = false);
 }
 
 public class CategoryService(
@@ -76,8 +77,9 @@ public class CategoryService(
         };
     }
 
-    public async Task<TransactionListModel> GetTransactions(Guid categoryId, int page, int pageSize)
+    public Task<TransactionListModel> GetTransactions(Guid categoryId, int page, int pageSize, DateTime? month = null,
+        string? includeTags = null, string? excludeTags = null, bool isRestricted = false)
     {
-        return await transactionRepo.GetByCategory(categoryId, page, pageSize);
+        return transactionRepo.GetByCategory(categoryId, page, pageSize, month, includeTags, excludeTags, isRestricted);
     }
 }

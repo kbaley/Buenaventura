@@ -1,6 +1,7 @@
 using Buenaventura.Data;
 using Buenaventura.Domain;
 using Buenaventura.Services;
+using Buenaventura.Shared;
 using Buenaventura.Tests.Helpers;
 using FluentAssertions;
 using Moq;
@@ -10,6 +11,51 @@ namespace Buenaventura.Tests.Services;
 
 public class ExpenseServiceTests
 {
+    [Fact]
+    public async Task CategoryMonthDrilldown_MatchesReportBeforePagination()
+    {
+        await using var context = TestDbContextFactory.CreateInMemoryDbContext();
+        var category = CreateCategory("Travel", excluded: true);
+        var otherCategory = CreateCategory("Other travel");
+        var account = TestDataFactory.AccountFaker.Generate();
+        context.Categories.AddRange(category, otherCategory);
+        context.Accounts.Add(account);
+        var month = ReportPeriod.GetLast12Months().Start;
+        AddExpense(context, category, month.AddTicks(-1), -80m, "trip");
+        AddExpense(context, category, month, -35m, "Trip", accountAmount: -70m);
+        AddExpense(context, category, month.AddDays(1), 5m, "trip");
+        AddExpense(context, category, month.AddDays(2), -50m, "trip, reimbursed");
+        AddExpense(context, category, month.AddDays(3), -60m, "personal");
+        AddExpense(context, category, month.AddMonths(1), -70m, "trip");
+        AddExpense(context, otherCategory, month, -90m, "trip");
+        foreach (var entry in context.ChangeTracker.Entries<Transaction>())
+            entry.Entity.Account = account;
+        await context.SaveChangesAsync();
+
+        var report = await new ExpenseService(context, Mock.Of<IReportRepository>())
+            .GetExpenseTotalsByMonth(includeTags: ["trip"], excludeTags: ["reimbursed"]);
+        var reportedAmount = report.Expenses.Single(c => c.CategoryId == category.CategoryId)
+            .Amounts.Single(m => m.Date == month).Amount;
+
+        var repository = new TransactionRepository(context);
+        var page = await repository.GetByCategory(category.CategoryId, 1, 1, month,
+            includeTags: "#trip", excludeTags: "#reimbursed");
+
+        reportedAmount.Should().Be(30m);
+        page.SpendingTotal.Should().Be(reportedAmount);
+        page.TotalCount.Should().Be(2);
+        var transaction = page.Items.Should().ContainSingle().Subject;
+        transaction.TransactionDate.Should().Be(month);
+        transaction.Amount.Should().Be(-70m);
+        transaction.AmountInBaseCurrency.Should().Be(-35m);
+        transaction.AccountName.Should().Be(account.Name);
+
+        var restricted = await repository.GetByCategory(category.CategoryId, 0, 10, month, isRestricted: true);
+        restricted.TotalCount.Should().Be(0);
+        restricted.SpendingTotal.Should().Be(0m);
+        restricted.Items.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData(false, 1)]
     [InlineData(false, 1000)]
@@ -101,7 +147,8 @@ public class ExpenseServiceTests
         ExcludeFromTransactionReport = excluded
     };
 
-    private static void AddExpense(BuenaventuraDbContext context, Category category, DateTime date, decimal amount)
+    private static void AddExpense(BuenaventuraDbContext context, Category category, DateTime date, decimal amount,
+        string? tags = null, decimal? accountAmount = null)
     {
         context.Transactions.Add(new Transaction
         {
@@ -109,8 +156,9 @@ public class ExpenseServiceTests
             CategoryId = category.CategoryId,
             Category = category,
             TransactionDate = date,
-            Amount = amount,
-            AmountInBaseCurrency = amount
+            Amount = accountAmount ?? amount,
+            AmountInBaseCurrency = amount,
+            Tags = TransactionTagFormatter.Serialize(TransactionTagFormatter.ParseTagText(tags))
         });
     }
 }

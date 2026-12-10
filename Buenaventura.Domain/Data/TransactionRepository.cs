@@ -300,27 +300,54 @@ namespace Buenaventura.Data
             return model;
         }
 
-        public async Task<TransactionListModel> GetByCategory(Guid categoryId, int page, int pageSize)
+        public async Task<TransactionListModel> GetByCategory(Guid categoryId, int page, int pageSize,
+            DateTime? month = null, string? includeTags = null, string? excludeTags = null, bool isRestricted = false)
         {
-            var transactionList = await context.Transactions
+            var query = context.Transactions
                 .Include(t => t.LeftTransfer)
                 .Include(t => t.LeftTransfer!.RightTransaction)
                 .Include(t => t.LeftTransfer!.RightTransaction!.Account)
                 .Include(t => t.Category)
                 .Include(t => t.Account)
-                .Where(t => t.CategoryId == categoryId)
+                .Where(t => t.CategoryId == categoryId && (!isRestricted || !t.Category!.ExcludeFromTransactionReport));
+
+            if (month is { } date)
+            {
+                var start = new DateTime(date.Year, date.Month, 1);
+                query = query.Where(t => t.Category!.Type == "Expense" && t.TransactionDate >= start);
+                if (date.Year != 9999 || date.Month != 12)
+                {
+                    var end = start.AddMonths(1);
+                    query = query.Where(t => t.TransactionDate < end);
+                }
+            }
+
+            var ordered = query
                 .OrderByDescending(t => t.TransactionDate)
                 .ThenByDescending(t => t.EnteredDate)
-                .ThenBy(t => t.TransactionId)
-                .Skip(pageSize * page).Take(pageSize)
-                .ToListAsync();
-            var transactions = transactionList
-                .Where(t => t != null)
-                .Select(t => t.ToDto())
-                .ToList();
+                .ThenBy(t => t.TransactionId);
+            var included = TransactionTagFormatter.ParseTagText(includeTags);
+            var excluded = TransactionTagFormatter.ParseTagText(excludeTags);
+            int totalCount;
+            decimal? spendingTotal = null;
+            List<Transaction> pageItems;
+            if (month.HasValue || included.Count > 0 || excluded.Count > 0)
+            {
+                var matches = (await ordered.ToListAsync())
+                    .Where(t => TransactionTagFormatter.Matches(t.Tags, included, excluded))
+                    .ToList();
+                totalCount = matches.Count;
+                if (month.HasValue)
+                    spendingTotal = -matches.Sum(t => t.AmountInBaseCurrency);
+                pageItems = matches.Skip(pageSize * page).Take(pageSize).ToList();
+            }
+            else
+            {
+                totalCount = await query.CountAsync();
+                pageItems = await ordered.Skip(pageSize * page).Take(pageSize).ToListAsync();
+            }
 
-            var totalTransactionCount = await context.Transactions
-                .CountAsync(t => t.CategoryId == categoryId);
+            var transactions = pageItems.Select(t => t.ToDto()).ToList();
             transactions.ForEach(t => {
                 t.SetDebitAndCredit();
                 t.RunningTotal = 0m;
@@ -330,7 +357,8 @@ namespace Buenaventura.Data
             {
                 Items = transactions,
                 StartingBalance = 0m,
-                TotalCount = totalTransactionCount
+                TotalCount = totalCount,
+                SpendingTotal = spendingTotal
             };
             return model;
         }

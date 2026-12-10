@@ -27,7 +27,9 @@ public interface ITransactionsApi
     Task<TransactionListModel> GetAllTransactions(DateTime start, DateTime end);
     
     [Get("/api/categories/{categoryId}/transactions?page={page}&pageSize={pageSize}")]
-    Task<TransactionListModel> GetTransactionsByCategory(Guid categoryId, int page = 0, int pageSize = 50);
+    Task<TransactionListModel> GetTransactionsByCategory(Guid categoryId, int page = 0, int pageSize = 50,
+        [Query(Format = "yyyy-MM-dd")] DateTime? month = null, string? includeTags = null, string? excludeTags = null,
+        CancellationToken cancellationToken = default);
 
     [Get("/api/transactions/tags?includeTags={includeTags}&excludeTags={excludeTags}&page={page}&pageSize={pageSize}")]
     Task<TransactionListModel> GetTransactionsByTags(string includeTags = "", string excludeTags = "", int page = 0, int pageSize = 50);

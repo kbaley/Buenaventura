@@ -1,4 +1,5 @@
 @page "/expense-analysis"
+@using System.Globalization
 @using ApexCharts
 @using Buenaventura.Client.Components.DashboardCharts
 @using Color = MudBlazor.Color
@@ -6,6 +7,7 @@
 @inject ITransactionsApi transactionsApi
 @inject IJSRuntime JS
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 
 @attribute [Authorize]
 
@@ -227,7 +229,19 @@
                     {
                         var categoryAmount = context.Amounts.SingleOrDefault(a => a.Date.Month == month.Month && a.Date.Year == month.Year);
                         var amount = categoryAmount?.Amount ?? 0m;
-                        <MudTd DataLabel="@month.Date.ToString("MMM yyyy")">@amount.ToString("C0")</MudTd>
+                        <MudTd DataLabel="@month.Date.ToString("MMM yyyy")">
+                            @if (categoryAmount is not null)
+                            {
+                                <MudLink Href="@GetMonthLink(context.CategoryId, month)"
+                                         aria-label="@($"View {context.CategoryName} transactions for {month:MMMM yyyy}: {amount:C0}")">
+                                    @amount.ToString("C0")
+                                </MudLink>
+                            }
+                            else
+                            {
+                                @amount.ToString("C0")
+                            }
+                        </MudTd>
                     }
                     <MudTd DataLabel="Total">@context.Total.ToString("C0")</MudTd>
                 </RowTemplate>
@@ -266,6 +280,7 @@
     private int chartRenderVersion;
     private string includeTagsForEdit = "";
     private string excludeTagsForEdit = "";
+    private (string Include, string Exclude) appliedTags;
     private IReadOnlyCollection<string> availableTags = [];
     private TagReportMode tagReportMode = TagReportMode.Project;
     private const int OngoingTagMinimumMonthSpan = 12;
@@ -326,6 +341,7 @@
         monthlyExpenseTrendLine = CalculateTrendLine(spendingTotals.MonthTotals?.ToList());
         averageMonthlyExpenses = CalculateAverageMonthlyExpenses(spendingTotals);
         categoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths);
+        appliedTags = (includeFilter, excludeFilter);
         pdfCategoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths.TakeLast(6));
         monthlyTotals = lastTwelveMonths.Select(month => categoryMonthlyData
             .SelectMany(category => category.Amounts)
@@ -341,6 +357,14 @@
         chartRenderVersion++;
         isLoading = false;
     }
+
+    private string GetMonthLink(Guid categoryId, DateTime month) => Navigation.GetUriWithQueryParameters(
+        $"/expense-analysis/{categoryId}", new Dictionary<string, object?>
+        {
+            ["month"] = month.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            ["includeTags"] = string.IsNullOrEmpty(appliedTags.Include) ? null : appliedTags.Include,
+            ["excludeTags"] = string.IsNullOrEmpty(appliedTags.Exclude) ? null : appliedTags.Exclude
+        });
 
     private async Task DownloadExpenses()
     {
