@@ -1,0 +1,16 @@
+.category-sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.category-sort-button:hover {
+    text-decoration: underline;
+}

@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Buenaventura is a multi-project .NET 10 solution for a personal finance app. The main web app is ASP.NET Core with Blazor, FastEndpoints, EF Core, PostgreSQL, MudBlazor, and Refit. There are also shared contracts, a domain/data layer, tests, a MAUI hybrid app, reusable components, and an Azure Functions timer job.
+Buenaventura is a multi-project .NET 10 solution for a personal finance app. The main web app is ASP.NET Core with Blazor, FastEndpoints, EF Core, PostgreSQL, MudBlazor, and Refit. There are also shared contracts, a domain/data layer, tests, a MAUI hybrid app, and reusable components.
 
 ## Project Map
 
@@ -13,7 +13,6 @@ Buenaventura is a multi-project .NET 10 solution for a personal finance app. The
 - `Buenaventura.Components/`: shared Razor components and component library test page.
 - `Buenaventura.Tests/`: xUnit tests using FluentAssertions, Moq, Bogus, EF Core InMemory/SQLite, and `WebApplicationFactory`.
 - `Buenaventura.Mobile/`: .NET MAUI Blazor Hybrid app.
-- `Buenaventura.Functions/`: Azure Functions isolated worker project, including the weekday investment price refresh timer.
 
 ## Common Commands
 
@@ -23,7 +22,6 @@ Run from the repository root unless noted.
 dotnet build Buenaventura.sln
 dotnet test Buenaventura.Tests/Buenaventura.Tests.csproj
 dotnet run --project Buenaventura/Buenaventura.csproj
-dotnet run --project Buenaventura.Functions/Buenaventura.Functions.csproj
 ```
 
 EF Core migrations:
@@ -60,7 +58,6 @@ dotnet ef database update --project Buenaventura.Domain/Buenaventura.Domain.cspr
 
 - Deployment is handled by the GitHub Actions workflow referenced in the solution.
 - Azure App Service should use startup command `dotnet Buenaventura.dll`.
-- The `RefreshPricesTimer` Azure Function runs weekdays at `14:45 UTC`; the UTC schedule is intentional for Linux consumption plans.
 
 ## Keep In Mind
 

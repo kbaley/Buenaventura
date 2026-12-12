@@ -37,4 +37,16 @@ public static class ExpenseCategoryMonthlyReport
             .Where(category => category.Total != 0m)
             .ToList();
     }
+
+    public static IEnumerable<CategoryTotal> SortCategories(IEnumerable<CategoryTotal> categories, DateTime? month, bool ascending)
+    {
+        decimal SortValue(CategoryTotal category) => month is { } selectedMonth
+            ? GetMonthAmount(category, selectedMonth)?.Amount ?? 0m
+            : category.Total;
+
+        return ascending ? categories.OrderBy(SortValue) : categories.OrderByDescending(SortValue);
+    }
+
+    public static MonthlyAmount? GetMonthAmount(CategoryTotal category, DateTime month) =>
+        category.Amounts.SingleOrDefault(amount => amount.Date.Year == month.Year && amount.Date.Month == month.Month);
 }

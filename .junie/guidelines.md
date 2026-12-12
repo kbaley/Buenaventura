@@ -4,7 +4,6 @@
 - Client app: `Buenaventura.Client` (Blazor WebAssembly, MudBlazor, Refit).
 - Domain/data layer: `Buenaventura.Domain` (entities, repositories, services).
 - Shared contracts: `Buenaventura.Shared` (DTOs/models used across projects).
-- Azure Functions: `Buenaventura.Functions` (timer-triggered refresh job).
 - Tests: `Buenaventura.Tests` (xUnit + Moq + FluentAssertions).
 
 ### Structure & Where Things Live
@@ -29,11 +28,6 @@ EF Core migrations (from repo root):
 ```
 dotnet ef migrations add <MigrationName> --project Buenaventura.Domain/Buenaventura.Domain.csproj --startup-project Buenaventura/Buenaventura.csproj
 dotnet ef database update --project Buenaventura.Domain/Buenaventura.Domain.csproj --startup-project Buenaventura/Buenaventura.csproj
-```
-
-Run Azure Functions locally:
-```
-dotnet run --project Buenaventura.Functions/Buenaventura.Functions.csproj
 ```
 
 ### Best Practices

@@ -68,6 +68,26 @@ public class ExpenseCategoryMonthlyReportTests
         result.Should().ContainSingle().Which.Total.Should().Be(150m);
     }
 
+    [Theory]
+    [InlineData(false, false, "Services,Travel,Refund")]
+    [InlineData(false, true, "Refund,Travel,Services")]
+    [InlineData(true, false, "Travel,Services,Refund")]
+    [InlineData(true, true, "Refund,Services,Travel")]
+    public void SortCategories_UsesSelectedColumnAndDirection(bool sortByMonth, bool ascending, string expectedOrder)
+    {
+        var categories = new[]
+        {
+            Category("Travel", new MonthlyAmount(2026, 1, 5.40m)),
+            Category("Refund", new MonthlyAmount(2026, 1, -10m)),
+            Category("Services", new MonthlyAmount(2025, 1, 100m))
+        };
+        DateTime? month = sortByMonth ? new DateTime(2026, 1, 24) : null;
+
+        var sorted = ExpenseCategoryMonthlyReport.SortCategories(categories, month, ascending);
+
+        sorted.Select(category => category.CategoryName).Should().Equal(expectedOrder.Split(','));
+    }
+
     private static CategoryTotal Category(string name, params MonthlyAmount[] amounts) => new()
     {
         CategoryId = Guid.NewGuid(),

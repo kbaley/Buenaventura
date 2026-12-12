@@ -25,7 +25,6 @@ Buenaventura is a multi-project solution:
 - `Buenaventura.Shared/`: DTOs, request/response models, view models, enums, and other contracts shared by the server, client, and tests.
 - `Buenaventura.Components/`: reusable Razor components and a component library test page.
 - `Buenaventura.Tests/`: xUnit tests for domain, service, data, parser, integration, and performance behavior.
-- `Buenaventura.Functions/`: Azure Functions isolated worker app. The timer job updates investment prices on weekdays.
 - `Buenaventura.Mobile/`: .NET MAUI Blazor Hybrid app.
 
 The usual request flow is:
@@ -35,7 +34,7 @@ The usual request flow is:
 3. The endpoint delegates business behavior to an interface implemented in `Buenaventura.Domain/Services`.
 4. Domain services use the EF Core `BuenaventuraDbContext`, repositories, and shared DTOs/models as needed.
 
-Server-side application services are registered automatically by `Infrastructure.AddBuenaventuraServices()`, which scans for classes assignable to `IAppService` and registers their implemented interfaces with scoped lifetime. If you add a new domain service, implement an interface that inherits `IAppService` and it will be picked up by the web app and function app service registration.
+Server-side application services are registered automatically by `Infrastructure.AddBuenaventuraServices()`, which scans for classes assignable to `IAppService` and registers their implemented interfaces with scoped lifetime. If you add a new domain service, implement an interface that inherits `IAppService` and it will be picked up by the web app’s service registration.
 
 ## Tech Stack
 
@@ -49,7 +48,6 @@ Server-side application services are registered automatically by `Infrastructure
 - ASP.NET Core Identity with custom Buenaventura user/role stores
 - Resend for invoice email
 - RapidAPI/Yahoo Finance integration for investment price retrieval
-- Azure Functions isolated worker for scheduled price refresh
 
 PostgreSQL carries over from Coronado. It started as a practical choice because the original app was built on macOS with a local PostgreSQL container, and it remains the supported database here. There is no current SQL Server migration path documented for Buenaventura.
 
@@ -127,23 +125,7 @@ To update the database:
 dotnet ef database update --project Buenaventura.Domain/Buenaventura.Domain.csproj --startup-project Buenaventura/Buenaventura.csproj
 ```
 
-Migrations live in `Buenaventura.Domain/Migrations`. EF uses snake_case naming conventions and stores migration history in `public.__ef_migrations_history`. The web host and function app both set `Npgsql.EnableLegacyTimestampBehavior`, so be careful when changing date/time behavior.
-
-## Investment Price Refresh Function
-
-`Buenaventura.Functions` contains `RefreshPricesTimer`, an Azure Functions isolated worker timer. It runs every weekday at `14:45 UTC` and calls `IInvestmentService.UpdateCurrentPrices()`, similar to refreshing prices manually on the Investments page.
-
-The schedule intentionally uses UTC instead of `WEBSITE_TIME_ZONE` because Azure Functions does not support setting the time zone for Linux consumption plans. See Microsoft's timer trigger time zone notes for details:
-
-https://learn.microsoft.com/en-us/azure/azure-functions/functions-bindings-timer#ncrontab-time-zones
-
-Run the function project locally with:
-
-```bash
-dotnet run --project Buenaventura.Functions/Buenaventura.Functions.csproj
-```
-
-For local function development, configure the same `ConnectionStrings:Buenaventura` and `RapidApiKey` values in the function app's local settings or environment.
+Migrations live in `Buenaventura.Domain/Migrations`. EF uses snake_case naming conventions and stores migration history in `public.__ef_migrations_history`. The web host sets `Npgsql.EnableLegacyTimestampBehavior`, so be careful when changing date/time behavior.
 
 ## Deployment
 
@@ -156,18 +138,3 @@ dotnet Buenaventura.dll
 ```
 
 This became required after moving to .NET 10, likely because multiple runtime configuration files are present in the published output and the startup command makes the intended assembly explicit.
-
-## Monitoring
-
-In the Azure Portal, navigate to the Function App and select `Monitoring` -> `Logs` to inspect function logs.
-
-Use Application Insights tables such as `exceptions` for failures. This query shows recent timer activity:
-
-```kusto
-traces
-| where timestamp > ago(1h)
-| where message contains "RefreshPricesTimer" or customDimensions.Category contains "RefreshPricesTimer"
-| order by timestamp desc
-```
-
-To trigger the function manually, use Azure Explorer in Rider: right-click the function and choose `Trigger Function with Http Client`.

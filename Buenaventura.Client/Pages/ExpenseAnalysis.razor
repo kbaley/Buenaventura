@@ -210,14 +210,24 @@
                     @(isDownloadingPdf ? "Preparing PDF..." : "Download PDF")
                 </MudButton>
             </MudStack>
-            <MudTable Items="@categoryMonthlyData" Dense="true" Hover="true" Bordered="true" Striped="true">
+            <MudTable Items="@ExpenseCategoryMonthlyReport.SortCategories(categoryMonthlyData, categorySortMonth, categorySortAscending)"
+                      Dense="true" Hover="true" Bordered="true" Striped="true">
                 <HeaderContent>
                     <MudTh>Category</MudTh>
-                    @foreach (var month in lastTwelveMonths)
+                    @foreach (var month in lastTwelveMonths.Select<DateTime, DateTime?>(date => new DateTime(date.Year, date.Month, 1)).Append(null))
                     {
-                        <MudTh>@month.ToString("MMM yyyy")</MudTh>
+                        var isSorted = month == categorySortMonth;
+                        <MudTh aria-sort="@(isSorted ? (categorySortAscending ? "ascending" : "descending") : null)">
+                            <button type="button" class="category-sort-button" @onclick="() => SortCategoriesBy(month)">
+                                @(month?.ToString("MMM yyyy") ?? "Total")
+                                @if (isSorted)
+                                {
+                                    <MudIcon Icon="@(categorySortAscending ? Icons.Material.Filled.ArrowUpward : Icons.Material.Filled.ArrowDownward)"
+                                             Size="MudBlazor.Size.Small" aria-hidden="true" />
+                                }
+                            </button>
+                        </MudTh>
                     }
-                    <MudTh>Total</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="Category">
@@ -227,7 +237,7 @@
                     </MudTd>
                     @foreach (var month in lastTwelveMonths)
                     {
-                        var categoryAmount = context.Amounts.SingleOrDefault(a => a.Date.Month == month.Month && a.Date.Year == month.Year);
+                        var categoryAmount = ExpenseCategoryMonthlyReport.GetMonthAmount(context, month);
                         var amount = categoryAmount?.Amount ?? 0m;
                         <MudTd DataLabel="@month.Date.ToString("MMM yyyy")">
                             @if (categoryAmount is not null)
@@ -273,6 +283,8 @@
     private IEnumerable<ReportDataPoint> monthlyExpenseTrendLine = [];
     private List<DateTime> lastTwelveMonths = [];
     private List<CategoryTotal> categoryMonthlyData = [];
+    private DateTime? categorySortMonth;
+    private bool categorySortAscending;
     private List<CategoryTotal> pdfCategoryMonthlyData = [];
     private List<decimal> monthlyTotals = [];
     private decimal grandTotal;
@@ -341,6 +353,13 @@
         monthlyExpenseTrendLine = CalculateTrendLine(spendingTotals.MonthTotals?.ToList());
         averageMonthlyExpenses = CalculateAverageMonthlyExpenses(spendingTotals);
         categoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths);
+        if (categorySortMonth is { } sortMonth &&
+            !lastTwelveMonths.Any(month => month.Year == sortMonth.Year && month.Month == sortMonth.Month))
+        {
+            categorySortMonth = null;
+            categorySortAscending = false;
+        }
+
         appliedTags = (includeFilter, excludeFilter);
         pdfCategoryMonthlyData = ExpenseCategoryMonthlyReport.GetVisibleCategories(expenseBreakdown.Expenses, lastTwelveMonths.TakeLast(6));
         monthlyTotals = lastTwelveMonths.Select(month => categoryMonthlyData
@@ -356,6 +375,12 @@
         }.Where(value => value != null));
         chartRenderVersion++;
         isLoading = false;
+    }
+
+    private void SortCategoriesBy(DateTime? month)
+    {
+        categorySortAscending = categorySortMonth == month && !categorySortAscending;
+        categorySortMonth = month;
     }
 
     private string GetMonthLink(Guid categoryId, DateTime month) => Navigation.GetUriWithQueryParameters(
